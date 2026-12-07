@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'cn.shiguang.tv'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'cn.shiguang.tv'
+        minSdk 26
+        targetSdk 34
+        versionCode 3
+        versionName '0.3.0'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes {
+        debug { applicationIdSuffix '.preview' }
+        release { minifyEnabled false }
+    }
+}
+dependencies {
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    if (project.hasProperty('localArtifacts')) {
+        configurations.configureEach { exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib' }
+        implementation fileTree(dir: '../.offline', include: ['*.jar','*.aar'])
+    } else {
+        implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+        implementation 'androidx.exifinterface:exifinterface:1.3.7'
+    }
+}

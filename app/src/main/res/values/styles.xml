@@ -1,0 +1,8 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:colorAccent">#F5F5F5</item>
+        <item name="android:colorControlActivated">#FFFFFF</item>
+        <item name="android:colorButtonNormal">#292929</item>
+        <item name="android:windowBackground">#141414</item>
+    </style>
+</resources>

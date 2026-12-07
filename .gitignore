@@ -1,0 +1,29 @@
+# Android Studio and Gradle
+.gradle/
+.idea/
+*.iml
+**/build/
+local.properties
+.offline/
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Local exports, credentials and signing material
+dist/
+*.apk
+*.aab
+*.apks
+*.log
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.dpapi
+keystore.properties
+signing.properties
+.env
+.env.*
+.DS_Store
+Thumbs.db
