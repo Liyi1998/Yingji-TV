@@ -63,7 +63,8 @@ final class Session implements CookieJar {
         if(store.containsAlias(ALIAS))return (SecretKey)store.getKey(ALIAS,null);
         KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");
         gen.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setKeySize(256).build());
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build());
         return gen.generateKey();
     }
     synchronized boolean remember() {
