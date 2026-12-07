@@ -3,15 +3,15 @@
 </p>
 <h1 align="center">映集 TV</h1>
 <p align="center">用电视遥控器翻看飞牛相册里的照片、视频和共享相册。</p>
-<p align="center">Android TV 8.0+ · 0.3.5 · 非官方客户端</p>
+<p align="center">Android TV 8.0+ · 0.3.6 · 非官方客户端</p>
 
-<p align="center"><a href="https://github.com/Liyi1998/Yingji-TV/releases/download/v0.3.5/Yingji-TV-0.3.5.apk">下载 0.3.5 通用 APK</a> · <a href="https://github.com/Liyi1998/Yingji-TV/releases/latest">最新版本和校验文件</a></p>
+<p align="center"><a href="https://github.com/Liyi1998/Yingji-TV/releases/download/v0.3.6/Yingji-TV-0.3.6.apk">下载 0.3.6 通用 APK</a> · <a href="https://github.com/Liyi1998/Yingji-TV/releases/latest">最新版本和校验文件</a></p>
 
 ![映集 TV 的离线风景影集，按日期排列照片](docs/gallery.png)
 
 ## 开始浏览
 
-将 APK 传到电视，在文件管理器中打开安装。使用本站发布的 0.3.0 可以直接覆盖升级。首次安装如需授权，请只允许用于安装的文件管理器，安装完成后可关闭授权。
+将 APK 传到电视，在文件管理器中打开安装。已安装本仓库发布的 0.3.0 或 0.3.5，可直接覆盖升级。首次安装如需授权，请只允许用于安装的文件管理器，安装完成后可关闭授权。
 
 第一次打开时，选择 **体验风景影集** 就能用遥控器试用照片墙、全屏浏览和幻灯片，无需账号或 NAS。
 
