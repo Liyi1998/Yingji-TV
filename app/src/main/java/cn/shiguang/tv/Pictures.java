@@ -18,6 +18,7 @@ final class Pictures {
     Pictures(Context c){context=c.getApplicationContext();}
     void stop(){thumbs.shutdownNow();large.shutdownNow();memory.evictAll();}
     static String key(Item i){return (i.album?"a":"p")+i.id;}
+    Bitmap preview(Item item){return memory.get(key(item));}
     void load(ImageView target,Item item,Session session,boolean big,Runnable success,Runnable fail){
         Object token=new Object();target.setTag(token);
         Bitmap cached=memory.get(key(item));target.setImageBitmap(cached);

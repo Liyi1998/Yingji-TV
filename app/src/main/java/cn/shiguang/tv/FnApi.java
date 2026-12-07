@@ -485,8 +485,20 @@ public final class FnApi {
         return result;
     }
 
+    MotionSource motionSource(Item item) throws Exception {
+        if(!item.embedded())return null;
+        String url=field(thumbnails(item),"originalUrl");
+        String uuid=field(item.raw,"photoUUID","uuid");
+        if(url.isEmpty()&&uuid.isEmpty())throw new IOException("没有实况原图");
+        HttpUrl origin=url.isEmpty()?local(prefix()+"p/t/").newBuilder().addPathSegment(item.id)
+                .addPathSegment("o").addPathSegment(uuid).build():local(url);
+        try(Response response=http.newCall(new Request.Builder().url(origin).build()).execute()){
+            if(!response.isSuccessful()||response.body()==null)throw new IOException("无法读取实况原图");
+            return MotionSource.read(response.body().byteStream(),response.body().contentLength());
+        }
+    }
     public String videoUrl(Item item) throws Exception {
-        String url = field(thumbnails(item), "videoUrl");
+        String url = item.live()?field(thumbnails(item), "videoUrl"):"";
         return !url.isEmpty() ? local(url).toString()
                 : local(prefix() + "v/").newBuilder().addPathSegment(item.id).build().toString();
     }

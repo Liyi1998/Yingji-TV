@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(hdrwindow LANGUAGES C)
+add_library(hdrwindow SHARED hdrwindow.c)
+target_link_libraries(hdrwindow PRIVATE android dl)
+target_link_options(hdrwindow PRIVATE "-Wl,-z,max-page-size=16384")

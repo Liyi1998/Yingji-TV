@@ -45,7 +45,8 @@ public class MainActivity extends Activity {
     long lastBack;
     ImageView big;
     TextView hint,caption,issue;
-    VideoView video;
+    MovieSurface video;
+    boolean preparingVideo,playWhenReady;
     final Runnable hideInfo=()->{if(caption!=null){caption.setVisibility(View.GONE);hint.setVisibility(View.GONE);}};
     final Runnable advance=()->{if(slide&&viewer!=null)move(1);};
     int d(float n){return Math.round(n*unit);}
@@ -322,15 +323,21 @@ public class MainActivity extends Activity {
         topChoice().requestFocus();styleShareTabs();styleTabs();
     }
     void toGrid(){if(retry.isShown())retry.requestFocus();else if(items.isEmpty())topChoice().requestFocus();else focus(selected);}
+    static final String[] COLOR_MODES={"标准","跟随缩略图（保留原生 HDR）","跟随缩略图（HDR 转 SDR）"};
+    int videoColor(){return Math.max(0,Math.min(2,prefs.getInt("videoColor",1)));}
     void settings(){
         new AlertDialog.Builder(this).setTitle(R.string.app_name).setItems(new String[]{
-            "幻灯片间隔    "+prefs.getInt("delay",5)+" 秒",demo?"退出体验":"退出登录","返回"},
+            "幻灯片间隔    "+prefs.getInt("delay",5)+" 秒","视频色彩    "+COLOR_MODES[videoColor()],demo?"退出体验":"退出登录","返回"},
             (dialog,which)->{
                 if(which==0)new AlertDialog.Builder(this).setTitle("幻灯片间隔")
                     .setItems(new String[]{"3 秒","5 秒","10 秒","15 秒"},(dlg,index)->{
                         prefs.edit().putInt("delay",new int[]{3,5,10,15}[index]).apply();
                     }).show();
-                if(which==1)confirmLogout();
+                if(which==1)new AlertDialog.Builder(this).setTitle("视频色彩")
+                    .setSingleChoiceItems(COLOR_MODES,videoColor(),(dlg,index)->{
+                        prefs.edit().putInt("videoColor",index).apply();dlg.dismiss();
+                    }).show();
+                if(which==2)confirmLogout();
             }).show();
     }
     void chooseSection(){
@@ -508,7 +515,8 @@ public class MainActivity extends Activity {
             cell.setOnClickListener(v->{
                 int pos=h.getBindingAdapterPosition();if(pos<0||pos>=rows.size())return;
                 selected=(Integer)rows.get(pos);Item it=items.get(selected);
-                if(it.album){albumPos=selected;album=it;show(tab,0,true);}else openViewer(selected);
+                if(it.album){albumPos=selected;album=it;show(tab,0,true);}
+                else {openViewer(selected);if(it.video)startVideo();}
             });return h;
         }
         public void onViewRecycled(Holder h){if(h.pic!=null){h.pic.setTag(null);h.pic.setImageDrawable(null);}}
@@ -517,7 +525,7 @@ public class MainActivity extends Activity {
             h.itemView.getLayoutParams().height=d(isAlbums()?213:847f/columns());
             Item it=items.get((Integer)rows.get(pos));h.itemView.setContentDescription(it.title);
             if(it.album){h.label.setText(it.title);h.detail.setText(it.subtitle);}
-            else{h.label.setVisibility(it.video?View.VISIBLE:View.GONE);h.label.setText("▶  "+(it.subtitle.isEmpty()?"视频":it.subtitle));}
+            else{h.label.setVisibility(it.playable()?View.VISIBLE:View.GONE);h.label.setText(it.live()?"◎  实况":"▶  "+(it.subtitle.isEmpty()?"视频":it.subtitle));}
             h.frame.setBackground(h.itemView.hasFocus()?box(0,6,2,WHITE):null);
             pictures.load(h.pic,it,session,false,null,()->{if(!it.album){h.label.setVisibility(View.VISIBLE);h.label.setText("暂无预览");}else h.pic.setImageResource(R.drawable.albums);});
         }
@@ -538,7 +546,7 @@ public class MainActivity extends Activity {
     void info(){
         Item it=items.get(viewPos);
         caption.setText((viewPos+1)+(more?"":" / "+items.size())+"     "+date(it.epochMillis,"yyyy年M月d日")+(demo?"":"     "+it.title));
-        hint.setText(slide?"确定  暂停幻灯片":it.video?"← →  切换      确定  播放 / 暂停      返回  退出":"← →  切换      确定  幻灯播放      返回  退出");
+        hint.setText(slide?"确定  暂停幻灯片":it.playable()?"← →  切换    ↑  旋转    确定  播放 / 暂停    返回  退出":"← →  切换      确定  幻灯播放      返回  退出");
         caption.setVisibility(View.VISIBLE);hint.setVisibility(View.VISIBLE);ui.removeCallbacks(hideInfo);ui.postDelayed(hideInfo,3400);
     }
     void render(int p){
@@ -547,9 +555,11 @@ public class MainActivity extends Activity {
         ui.postDelayed(()->{if(request==viewGen&&issue!=null&&issue.getText().toString().equals("加载中…"))issue.setVisibility(View.VISIBLE);},650);
         pictures.load(big,it,session,true,()->{
             if(request!=viewGen)return;issue.setText("");issue.setVisibility(View.GONE);
+            if(it.video&&!slide)videoPrompt("▶  按确定播放");
+            if(it.live()&&!slide){hint.setText("◎  实况    确定  播放实况    返回  退出");hint.setVisibility(View.VISIBLE);ui.removeCallbacks(hideInfo);}
             if(slide)ui.postDelayed(advance,prefs.getInt("delay",5)*1000L);
         },()->{
-            if(request!=viewGen)return;issue.setText(it.video?"按确定播放视频":"无法加载大图，按上键重试");issue.setVisibility(View.VISIBLE);
+            if(request!=viewGen)return;issue.setText(it.playable()?"按确定播放":"无法加载大图，按上键重试");issue.setVisibility(View.VISIBLE);
             if(slide)ui.postDelayed(advance,3500);
         });
         if(p>=items.size()-10&&more)loadPage(false);
@@ -561,31 +571,61 @@ public class MainActivity extends Activity {
         render(next);
     }
     void stopVideo(){
+        preparingVideo=false;playWhenReady=false;
         if(video!=null){video.stopPlayback();if(viewer!=null)viewer.removeView(video);video=null;}
+    }
+    void videoPrompt(String text){
+        issue.setText(text);issue.setVisibility(View.VISIBLE);
+    }
+    void setPlaying(boolean play){
+        playWhenReady=play;
+        if(preparingVideo)return;
+        if(video==null){if(play)startVideo();return;}
+        if(play){issue.setVisibility(View.GONE);video.start();}
+        else{video.pause();videoPrompt("已暂停  ·  按确定继续");}
+        info();
     }
     void toggleSlide(){
         if(viewer==null)return;ui.removeCallbacks(advance);
-        if(items.get(viewPos).video&&!slide){
-            if(video!=null){if(video.isPlaying())video.pause();else video.start();info();return;}
-            startVideo();return;
+        if(items.get(viewPos).playable()&&!slide){
+            setPlaying(!playWhenReady);return;
         }
         slide=!slide;info();if(slide)ui.postDelayed(advance,prefs.getInt("delay",5)*1000L);
     }
+    String angleKey(Item it){
+        return "angle-gpu:"+UUID.nameUUIDFromBytes((session.origin+"|"+it.id+"|"+it.raw.optString("photoUUID")+"|"+it.epochMillis).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
     void startVideo(){
+        if(preparingVideo||video!=null||viewer==null)return;
+        preparingVideo=playWhenReady=true;
         Item it=items.get(viewPos);int request=++viewGen;Session s=session;
         issue.setText("正在打开视频…");issue.setVisibility(View.VISIBLE);info();
         work.execute(()->{
             try{
-                String url=s.api.videoUrl(it);Map<String,String> headers=s.api.videoHeaders(it);
+                MotionSource motion=s.api.motionSource(it);
+                String url=motion==null?s.api.videoUrl(it):null;
+                Map<String,String> headers=motion==null?s.api.videoHeaders(it):null;
+                VideoSignal signal=it.video&&url!=null?VideoSignal.read(s.client,url):VideoSignal.UNKNOWN;
                 ui.post(()->{
-                    if(viewGen!=request||viewer==null)return;
-                    video=new VideoView(this);viewer.addView(video,0,at(-1,-1,Gravity.CENTER,0,0));
-                    video.setOnPreparedListener(mp->{if(request==viewGen){issue.setVisibility(View.GONE);big.setVisibility(View.GONE);video.start();}});
-                    video.setOnErrorListener((mp,a,b)->{if(request==viewGen){stopVideo();big.setVisibility(View.VISIBLE);issue.setText("视频无法播放，请检查网络或电视支持的格式");issue.setVisibility(View.VISIBLE);}return true;});
-                    video.setOnCompletionListener(mp->{if(request==viewGen){stopVideo();big.setVisibility(View.VISIBLE);info();}});
-                    video.setVideoURI(android.net.Uri.parse(url),headers);
+                    if(viewGen!=request||viewer==null){if(motion!=null)motion.close();return;}
+                    Bitmap cover=pictures.preview(it);
+                    video=new MovieSurface(this,url,headers,motion,cover,prefs.getInt(angleKey(it),-1),signal,it.video?videoColor():0,new MovieSurface.Events(){
+                    public void prepared(){if(request==viewGen&&video!=null){
+                        preparingVideo=false;big.setVisibility(View.GONE);setPlaying(playWhenReady);
+                    }}
+                    public void error(int a,int b){if(request==viewGen){
+                        ++viewGen;stopVideo();big.setVisibility(View.VISIBLE);viewer.requestFocus();
+                        videoPrompt("视频无法播放（"+a+" / "+b+"）  ·  按确定重试");
+                    }}
+                    public void ended(){if(request==viewGen){
+                        ++viewGen;stopVideo();big.setVisibility(View.VISIBLE);viewer.requestFocus();
+                        issue.setVisibility(View.GONE);info();
+                        if(!it.live())videoPrompt("播放结束  ·  按确定重播");
+                    }}
+                    });
+                    viewer.addView(video,0,at(-1,-1,Gravity.CENTER,0,0));viewer.requestFocus();
                 });
-            }catch(Exception e){ui.post(()->{if(request==viewGen)issue.setText("视频地址暂不可用");});}
+            }catch(Exception e){ui.post(()->{if(request==viewGen){stopVideo();videoPrompt("视频地址暂不可用  ·  按确定重试");}});}
         });
     }
     void closeViewer(){
@@ -595,6 +635,12 @@ public class MainActivity extends Activity {
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int k=e.getKeyCode();
+        if(inLibrary&&viewer==null&&grid!=null&&grid.hasFocus()&&!isAlbums()
+                &&(k==KEYCODE_MEDIA_PLAY||k==KEYCODE_MEDIA_PLAY_PAUSE)
+                &&selected>=0&&selected<items.size()&&items.get(selected).playable()){
+            if(e.getAction()==ACTION_DOWN&&e.getRepeatCount()==0){openViewer(selected);startVideo();}
+            return true;
+        }
         if(inLibrary&&viewer==null&&grid!=null&&grid.hasFocus()&&(k==KEYCODE_PAGE_DOWN||k==KEYCODE_PAGE_UP||k==KEYCODE_CHANNEL_UP||k==KEYCODE_CHANNEL_DOWN)){
             if(e.getAction()==ACTION_DOWN){
                 int direction=(k==KEYCODE_PAGE_DOWN||k==KEYCODE_CHANNEL_DOWN)?1:-1;
@@ -608,10 +654,22 @@ public class MainActivity extends Activity {
             switch(k){
                 case KEYCODE_DPAD_LEFT:case KEYCODE_DPAD_RIGHT:
                     if(down){slide=false;move(k==KEYCODE_DPAD_LEFT?-1:1);}return true;
+                case KEYCODE_MEDIA_PLAY:case KEYCODE_MEDIA_PAUSE:
+                    if(down&&e.getRepeatCount()==0){
+                        boolean play=k==KEYCODE_MEDIA_PLAY;
+                        if(items.get(viewPos).playable()&&!slide)setPlaying(play);
+                        else if(play!=slide)toggleSlide();
+                    }
+                    return true;
                 case KEYCODE_DPAD_CENTER:case KEYCODE_ENTER:case KEYCODE_MEDIA_PLAY_PAUSE:case KEYCODE_SPACE:
                     if(down&&e.getRepeatCount()==0)toggleSlide();return true;
                 case KEYCODE_DPAD_UP:case KEYCODE_DPAD_DOWN:case KEYCODE_INFO:
-                    if(down){if(k==KEYCODE_DPAD_UP&&issue.isShown()&&video==null)render(viewPos);else info();}return true;
+                    if(down&&e.getRepeatCount()==0){
+                        if(k==KEYCODE_DPAD_UP&&video!=null&&!preparingVideo){
+                            int angle=video.rotate();prefs.edit().putInt(angleKey(items.get(viewPos)),angle).apply();info();
+                        }else if(k==KEYCODE_DPAD_UP&&issue.isShown()&&video==null&&!preparingVideo)render(viewPos);
+                        else info();
+                    }return true;
                 case KEYCODE_BACK:if(!down)closeViewer();return true;
             }
         }
@@ -628,11 +686,12 @@ public class MainActivity extends Activity {
     }
     @Override protected void onPause(){
         if(slide){slide=false;ui.removeCallbacks(advance);}
-        if(video!=null&&video.isPlaying())video.pause();
+        if(preparingVideo||video!=null)setPlaying(false);
         super.onPause();
     }
     @Override protected void onStop(){
         super.onStop();
+        if(viewer!=null&&(video!=null||preparingVideo)){++viewGen;stopVideo();big.setVisibility(View.VISIBLE);videoPrompt("按确定重新播放");}
         if(inLibrary&&!demo&&tab==SHARED&&!isFinishing()){
             if(viewer!=null)closeViewer();
             ++gen;refreshShares=true;items.clear();rows.clear();seen.clear();
